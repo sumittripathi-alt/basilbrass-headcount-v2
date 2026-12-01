@@ -54,9 +54,32 @@ function gemini(): GoogleGenAI | null {
   return client;
 }
 
+/** Gemini through OpenRouter (OpenAI-compatible), pinned to Google's own infrastructure. */
+async function callOpenRouter(key: string, user: string, signal: AbortSignal): Promise<string> {
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    signal,
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: process.env.OPENROUTER_MODEL || "google/gemini-3.7-flash",
+      messages: [
+        { role: "system", content: PROMPT },
+        { role: "user", content: user },
+      ],
+      temperature: 0,
+      response_format: { type: "json_object" },
+      provider: { only: ["google-vertex", "google-ai-studio"], allow_fallbacks: false },
+    }),
+  });
+  if (!res.ok) throw new Error(`OpenRouter ${res.status}`);
+  const data = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };
+  return data.choices?.[0]?.message?.content ?? "";
+}
+
 async function readWithGemini(text: string, ctx: ReadContext): Promise<ReplyReading | null> {
-  const ai = gemini();
-  if (!ai) return null;
+  const orKey = process.env.OPENROUTER_API_KEY;
+  const ai = orKey ? null : gemini();
+  if (!orKey && !ai) return null;
   const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
   const user = [
     ctx.eventName ? `Event: ${ctx.eventName}` : "",
@@ -70,15 +93,31 @@ async function readWithGemini(text: string, ctx: ReadContext): Promise<ReplyRead
     .filter(Boolean)
     .join("\n");
 
-  const call = ai.models.generateContent({
-    model,
-    contents: [{ role: "user", parts: [{ text: user }] }],
-    config: { systemInstruction: PROMPT, responseMimeType: "application/json", temperature: 0 },
-  });
-  const timeout = new Promise<null>((r) => setTimeout(() => r(null), Number(process.env.GEMINI_TIMEOUT_MS || 20000)));
-  const res = await Promise.race([call, timeout]);
-  if (!res) throw new Error("Gemini timed out");
-  const raw = (res.text ?? "").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+  const ms = Number(process.env.GEMINI_TIMEOUT_MS || 20000);
+  let out: string | null;
+  if (orKey) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    try {
+      out = await callOpenRouter(orKey, user, ctrl.signal);
+    } catch (err) {
+      if (ctrl.signal.aborted) throw new Error("Gemini timed out");
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  } else {
+    const call = ai!.models.generateContent({
+      model,
+      contents: [{ role: "user", parts: [{ text: user }] }],
+      config: { systemInstruction: PROMPT, responseMimeType: "application/json", temperature: 0 },
+    });
+    const timeout = new Promise<null>((r) => setTimeout(() => r(null), ms));
+    const res = await Promise.race([call, timeout]);
+    if (!res) throw new Error("Gemini timed out");
+    out = res.text ?? "";
+  }
+  const raw = out.trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
   const parsed = AiAnswer.safeParse(JSON.parse(raw));
   if (!parsed.success) throw new Error(`Gemini answer had the wrong format: ${parsed.error.issues[0]?.message}`);
   const a = parsed.data;

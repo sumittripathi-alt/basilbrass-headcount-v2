@@ -23,7 +23,9 @@ export async function GET() {
     receivingKey: !!process.env.RESEND_API_KEY,
     inbound: process.env.INBOUND_DOMAIN ? `replies go to *@${process.env.INBOUND_DOMAIN}` : "not set (INBOUND_DOMAIN)",
     webhookSigned: !!process.env.RESEND_WEBHOOK_SECRET,
-    ai: process.env.GEMINI_API_KEY ? `gemini (${process.env.GEMINI_MODEL || "gemini-flash-latest"})` : "keyword rules only (no GEMINI_API_KEY)",
+    ai: process.env.OPENROUTER_API_KEY
+      ? `gemini via OpenRouter (${process.env.OPENROUTER_MODEL || "google/gemini-3.7-flash"})`
+      : process.env.GEMINI_API_KEY ? `gemini (${process.env.GEMINI_MODEL || "gemini-flash-latest"})` : "keyword rules only (no GEMINI_API_KEY)",
     timers: d.scheduler.kind === "qstash" ? "qstash" : "none (QSTASH_TOKEN missing)",
     appUrl: appUrl(),
   });
