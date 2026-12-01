@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream: #fbf7ef;
+  --color-cream-deep: #f3ecdd;
+  --color-basil: #2f5233;
+  --color-basil-soft: #e4ecdf;
+  --color-brass: #a8822f;
+  --color-brass-soft: #f4ead3;
+  --color-ink: #1f2420;
+  --color-muted: #6b6f68;
+  --color-line: #e5dccb;
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+}
+
+html,
+body {
+  background: var(--color-cream);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.card {
+  background: white;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-brass);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+.btn-primary {
+  background: var(--color-basil);
+  color: var(--color-cream);
+}
+.btn-primary:hover {
+  background: #264429;
+}
+.btn-ghost {
+  border: 1px solid var(--color-line);
+  background: white;
+  color: var(--color-basil);
+}
+.btn-ghost:hover {
+  border-color: var(--color-brass);
+}
+
+.bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--color-cream-deep);
+  overflow: hidden;
+  display: flex;
+}
