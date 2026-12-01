@@ -1,16 +1,19 @@
 @import "tailwindcss";
 
 @theme {
-  --color-cream: #fbf7ef;
-  --color-cream-deep: #f3ecdd;
-  --color-basil: #2f5233;
-  --color-basil-soft: #e4ecdf;
-  --color-brass: #a8822f;
-  --color-brass-soft: #f4ead3;
-  --color-ink: #1f2420;
-  --color-muted: #6b6f68;
-  --color-line: #e5dccb;
-  --font-display: var(--font-fraunces), Georgia, serif;
+  /* Ventixe-inspired palette. Token names kept from v1 so existing classes restyle in place:
+     basil = navy (headings, primary), brass = magenta (accent), cream = page grey, *-soft = tints. */
+  --color-cream: #f6f6f9;
+  --color-cream-deep: #efeef6;
+  --color-basil: #363c74;
+  --color-basil-soft: #eeeefb;
+  --color-brass: #d957de;
+  --color-brass-soft: #fbe8fc;
+  --color-lav: #f1f0fb;
+  --color-ink: #23253f;
+  --color-muted: #6e7087;
+  --color-line: #ebeaf3;
+  --font-display: var(--font-inter), system-ui, sans-serif;
   --font-sans: var(--font-inter), system-ui, sans-serif;
 }
 
@@ -28,7 +31,30 @@ body {
 .card {
   background: white;
   border: 1px solid var(--color-line);
-  border-radius: 14px;
+  border-radius: 18px;
+}
+
+.icon-dot {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--color-brass);
+  color: white;
+  flex-shrink: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  background: var(--color-basil-soft);
+  color: var(--color-basil);
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .pill {
@@ -66,7 +92,14 @@ body {
   color: var(--color-cream);
 }
 .btn-primary:hover {
-  background: #264429;
+  background: #2a2f5e;
+}
+.btn-accent {
+  background: var(--color-brass);
+  color: white;
+}
+.btn-accent:hover {
+  background: #c446c9;
 }
 .btn-ghost {
   border: 1px solid var(--color-line);

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-/** Demo tool: type a reply as if a guest had emailed it. It goes through the same reader and rules as a real email. */
+/** For RSVPs that arrive by phone, WhatsApp or in person: the host types what the guest said, and it goes through the same reader and rules as an email reply. */
 export default function SimulateReply({ runId, guests }: { runId: string; guests: { guestId: string; name: string }[] }) {
   const router = useRouter();
   const [guestId, setGuestId] = useState(guests[0]?.guestId ?? "");
@@ -34,11 +34,11 @@ export default function SimulateReply({ runId, guests }: { runId: string; guests
   }
 
   return (
-    <section className="card p-4">
-      <h2 className="font-display text-xl text-basil">Simulate a guest reply</h2>
-      <p className="text-xs text-muted">For demos. Uses exactly the same reading and rules as a real email reply.</p>
+    <section className="card p-5">
+      <h2 className="text-lg font-semibold text-basil">Record a reply received by phone or WhatsApp</h2>
+      <p className="text-xs text-muted">Type what the guest told you. It is read with the same rules as an email reply and logged as entered by the host.</p>
       <form onSubmit={send} className="mt-3 space-y-2">
-        <select value={guestId} onChange={(e) => setGuestId(e.target.value)} className="w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm">
+        <select value={guestId} onChange={(e) => setGuestId(e.target.value)} className="w-full rounded-xl border border-line bg-lav px-3 py-2 text-sm">
           {guests.map((g) => (
             <option key={g.guestId} value={g.guestId}>
               {g.guestId} {g.name}
@@ -49,11 +49,11 @@ export default function SimulateReply({ runId, guests }: { runId: string; guests
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={3}
-          placeholder={'e.g. "Will bring my wife, she\'s Jain"'}
-          className="w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm"
+          placeholder={'e.g. "Called: coming with his wife, she\'s Jain"'}
+          className="w-full rounded-xl border border-line bg-lav px-3 py-2 text-sm"
         />
-        <button disabled={busy} className="rounded-full bg-basil px-4 py-2 text-sm font-semibold text-cream disabled:opacity-60">
-          {busy ? "Reading..." : "Send reply"}
+        <button disabled={busy} className="btn btn-accent disabled:opacity-60">
+          {busy ? "Reading..." : "Record reply"}
         </button>
       </form>
       {out && <p className="mt-2 text-sm">{out}</p>}

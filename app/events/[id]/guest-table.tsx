@@ -39,7 +39,7 @@ export default function GuestTable({ rows }: { rows: GuestRow[] }) {
   return (
     <section className="card overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
-        <h2 className="font-display text-xl text-basil">Guests</h2>
+        <h2 className="text-lg font-semibold text-basil">Guests</h2>
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -47,7 +47,7 @@ export default function GuestTable({ rows }: { rows: GuestRow[] }) {
           className="w-56 rounded-full border border-line bg-cream px-3 py-1.5 text-sm outline-none focus:border-brass"
         />
       </div>
-      <div className="flex flex-wrap gap-2 border-b border-line bg-cream/60 px-4 py-2">
+      <div className="flex flex-wrap gap-2 border-b border-line bg-white px-4 py-3">
         {FILTERS.map(([f, fn]) => {
           const n = rows.filter(fn).length;
           return (
@@ -55,7 +55,7 @@ export default function GuestTable({ rows }: { rows: GuestRow[] }) {
               key={f}
               type="button"
               onClick={() => setFilter(f)}
-              className={`pill border ${filter === f ? "border-basil bg-basil text-cream" : "border-line bg-white text-muted hover:border-brass"}`}
+              className={`pill border ${filter === f ? "border-brass bg-brass text-white" : "border-line bg-white text-muted hover:border-brass"}`}
             >
               {f} <span className="opacity-70">{n}</span>
             </button>

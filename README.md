@@ -9,7 +9,10 @@ MESA Term 2 mid-term build: *Getting the Headcount Right at Basil & Brass*.
 > - **Seating follows the brief strictly**: VIPs first, then reply order, no queue-jumping by smaller parties (was: a later party could take seats an earlier one was waiting for).
 > - **Redesigned host UI**: RSVP-window timeline (invites, reminders, close), capacity bar split VIP / others, guest table with filters and search, dietary summary bars, copy-the-report button.
 > - **Host extras**: CSV export of the final headcount (`/api/runs/<id>/csv`), recent-events list on the home page, downloadable 6-minute demo file.
-> - Tests: 54 (was 52).
+> - **Guardrails (v2.1):** more than 4 plus-ones is confirmed by the clarifying email before seats are held; a hard cap of 5 emails per guest (the most the rules allow); live uploads capped per hour (`UPLOAD_HOURLY_LIMIT`, default 20; check-only is never limited); a warning when the same event already has RSVPs open; the guest's name is no longer sent to the AI.
+> - **Host extras (v2.1):** waitlisted and still-unclear VIPs are flagged in the final email (below the required lines); allergies get their own section in the caterer pack; phone/WhatsApp RSVPs can be recorded by the host and go through the same rules.
+> - **UI (v2.1):** sidebar layout, KPI cards, RSVP status ring, dietary bars, inbox-style email log, check-then-start upload.
+> - Tests: 59 (was 52).
 
 ```
 Host ─ upload .xlsx ─► /api/upload ─► check the file ──✗──► host told what's wrong (no guest emailed)
@@ -99,17 +102,17 @@ Event: EV-01 - Annual Client Dinner
 | Local / tests | PGlite | Postgres inside Node, so tests and local runs need no setup |
 | Email out | Gmail (SMTP + App Password) via nodemailer; Resend also supported | No domain needed to email any guest's real address. Set `EMAIL_PROVIDER=resend` once a domain is verified |
 | Email in | Resend Inbound on the account's free `<id>.resend.app` address, delivered by webhook | Each guest's Reply-To is unique (`rsvp-<token>@<id>.resend.app`), so every reply maps to exactly one guest. The Gmail inbox auto-forwards there too, so replies sent to the Gmail address (and bounce notices) are caught, matched by sender |
-| Reading replies | Gemini Flash (`@google/genai`), answers checked with zod | Free-text RSVPs; keyword rules take over if Gemini is missing or fails |
+| Reading replies | Gemini Flash via OpenRouter (pinned to Google's servers) or `@google/genai`, answers checked with zod | Free-text RSVPs; keyword rules take over if the AI is missing or fails. Only the reply text is sent, no name or email |
 | Timers | Upstash QStash | Calls `/api/tick` at the exact reminder and close times. A daily Vercel cron and the event page are backups |
 | Excel / PDF | ExcelJS, pdf-lib | |
-| Tests | Vitest (54 tests) + `scripts/smoke.ts` | Unit tests and full runs with a fake clock, plus a black-box test against the live URL |
+| Tests | Vitest (59 tests) + `scripts/smoke.ts` | Unit tests and full runs with a fake clock, plus a black-box test against the live URL |
 
 ## Run it locally
 
 ```bash
 npm install
 npm run dev          # http://localhost:3000. Without keys: built-in database, emails simulated, keyword reader
-npm test             # 54 tests
+npm test             # 59 tests
 npm run samples      # writes example good and bad files to samples/
 npm run smoke -- http://localhost:3000 --start
 ```

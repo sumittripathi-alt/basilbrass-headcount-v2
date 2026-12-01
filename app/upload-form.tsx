@@ -34,6 +34,10 @@ export default function UploadForm() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    await send(dryRun);
+  }
+
+  async function send(checkOnly: boolean) {
     if (!file) {
       setResult({ ok: false, status: "NO_FILE", message: "Choose the guest list file first.", errors: ["No file chosen."], warnings: [] });
       return;
@@ -43,7 +47,7 @@ export default function UploadForm() {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch(`/api/upload${dryRun ? "?dryRun=1" : ""}`, { method: "POST", body: fd });
+      const res = await fetch(`/api/upload${checkOnly ? "?dryRun=1" : ""}`, { method: "POST", body: fd });
       const data = (await res.json().catch(() => null)) as Result | null;
       setResult(data ?? { ok: false, status: "ERROR", message: `The server answered ${res.status}.`, errors: [], warnings: [] });
     } catch (err) {
@@ -55,7 +59,7 @@ export default function UploadForm() {
 
   return (
     <div className="space-y-5">
-      <form onSubmit={submit} action="/api/upload" method="post" encType="multipart/form-data" className="card p-5" data-testid="upload-form">
+      <form onSubmit={submit} action="/api/upload" method="post" encType="multipart/form-data" className="card p-6" data-testid="upload-form">
         <label
           htmlFor="file"
           onDragOver={(e) => {
@@ -70,10 +74,10 @@ export default function UploadForm() {
             if (f) setFile(f);
           }}
           className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-10 text-center transition ${
-            drag ? "border-basil bg-basil-soft" : "border-line bg-cream hover:border-brass"
+            drag ? "border-brass bg-brass-soft" : "border-brass/40 bg-lav hover:border-brass"
           }`}
         >
-          <span className="font-display text-xl text-basil">{file ? file.name : "Drop the guest list here"}</span>
+          <span className="text-lg font-semibold text-basil">{file ? file.name : "Drop the guest list here"}</span>
           <span className="mt-1 text-sm text-muted">{file ? `${(file.size / 1024).toFixed(1)} KB, click to change` : "or click to choose an .xlsx file"}</span>
           <input
             ref={input}
@@ -87,13 +91,13 @@ export default function UploadForm() {
         </label>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <label className="flex items-center gap-2 text-sm text-muted">
-            <input type="checkbox" name="dryRun" value="1" checked={dryRun} onChange={(e) => setDryRun(e.target.checked)} className="accent-basil" />
+            <input type="checkbox" name="dryRun" value="1" checked={dryRun} onChange={(e) => setDryRun(e.target.checked)} className="accent-brass" />
             Check the file only (send nothing)
           </label>
           <button
             type="submit"
             disabled={busy}
-            className="rounded-full bg-basil px-6 py-2.5 font-semibold text-cream shadow-sm transition hover:bg-basil/90 disabled:opacity-60"
+            className="btn btn-accent px-6 py-2.5 disabled:opacity-60"
           >
             {busy ? "Working..." : dryRun ? "Check file" : "Start RSVPs"}
           </button>
@@ -105,11 +109,11 @@ export default function UploadForm() {
           role="status"
           data-testid="upload-result"
           data-status={result.status}
-          className={`card p-5 ${result.ok ? "border-basil/40" : "border-red-300 bg-red-50/40"}`}
+          className={`card p-6 ${result.ok ? "" : "border-red-300 bg-red-50/40"}`}
         >
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`pill ${result.ok ? "bg-basil-soft text-basil" : "bg-red-100 text-red-700"}`}>{result.status.replace(/_/g, " ")}</span>
-            {result.eventId && <span className="pill bg-brass-soft text-brass">{result.eventId}</span>}
+            <span className={`pill ${result.ok ? "bg-brass-soft text-brass" : "bg-red-100 text-red-700"}`}>{result.status.replace(/_/g, " ")}</span>
+            {result.eventId && <span className="chip">{result.eventId}</span>}
           </div>
           <p className="mt-3 font-medium">{result.message}</p>
 
@@ -166,8 +170,25 @@ export default function UploadForm() {
               <pre className="mt-1 whitespace-pre-wrap rounded-lg bg-cream p-3 font-sans text-ink/80">{result.preview.text}</pre>
             </details>
           )}
+          {result.status === "VALID_DRY_RUN" && (
+            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-lav px-4 py-3">
+              <span className="text-sm text-basil">Everything above looks right?</span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setDryRun(false);
+                  void send(false);
+                }}
+                className="btn btn-accent disabled:opacity-60"
+                data-testid="start-after-check"
+              >
+                Looks good, start RSVPs &rarr;
+              </button>
+            </div>
+          )}
           {result.boardPath && (
-            <a href={result.boardPath} className="mt-4 inline-block rounded-full border border-basil px-4 py-2 text-sm font-semibold text-basil hover:bg-basil-soft">
+            <a href={result.boardPath} className="btn btn-primary mt-4">
               Open the event page &rarr;
             </a>
           )}
