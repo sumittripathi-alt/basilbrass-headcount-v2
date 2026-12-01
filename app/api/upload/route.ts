@@ -2,7 +2,7 @@ import { handleUpload, json } from "@/lib/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /** Upload a guest list (.xlsx). See lib/http.ts for the accepted formats. */
 export const POST = handleUpload;

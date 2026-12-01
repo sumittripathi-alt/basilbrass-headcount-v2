@@ -4,7 +4,7 @@ import { verifyQStash } from "@/lib/scheduler";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /**
  * Runs everything that is due: reminders, window closes, final-email retries.

@@ -7,7 +7,7 @@ import { activity } from "@/lib/db/schema";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 type ResendEvent = {
   type: string;

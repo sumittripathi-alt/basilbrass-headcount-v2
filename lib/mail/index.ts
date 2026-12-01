@@ -37,6 +37,8 @@ export function fromAddress(): string {
  * Sending through a Gmail account (SMTP + App Password). No domain needed.
  * Replies still come back through Resend Inbound, because every email's Reply-To is our receiving address.
  */
+const GMAIL_PARALLEL = 4;
+
 export class GmailMailer implements Mailer {
   readonly kind = "gmail" as const;
   private transport: Promise<import("nodemailer").Transporter>;
@@ -48,7 +50,7 @@ export class GmailMailer implements Mailer {
         secure: true,
         auth: { user, pass },
         pool: true,
-        maxConnections: 2,
+        maxConnections: GMAIL_PARALLEL,
         maxMessages: 100,
         connectionTimeout: 15_000,
         socketTimeout: 30_000,
@@ -81,12 +83,18 @@ export class GmailMailer implements Mailer {
     return { status: "failed", error: lastError.slice(0, 300) };
   }
 
+  /** A few at a time over pooled connections, so 120 invites finish well inside one request. */
   async sendMany(mails: OutMail[]): Promise<SendResult[]> {
-    const out: SendResult[] = [];
-    for (const m of mails) {
-      out.push(await this.send(m));
-      await sleep(250); // stay well under Gmail's rate limits
-    }
+    const out: SendResult[] = new Array(mails.length);
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(GMAIL_PARALLEL, mails.length) }, async () => {
+        for (let i = next++; i < mails.length; i = next++) {
+          out[i] = await this.send(mails[i]);
+          await sleep(100); // stay well under Gmail's rate limits
+        }
+      }),
+    );
     return out;
   }
 }

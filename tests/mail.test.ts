@@ -49,3 +49,21 @@ describe("routing replies", () => {
     expect(verifySvix(body + " ", h, secret)).toBe(false);
   });
 });
+
+describe("Gmail batch sending", () => {
+  it("sends in parallel but returns results in the original order", async () => {
+    const { GmailMailer } = await import("@/lib/mail");
+    class FakeGmail extends GmailMailer {
+      async send(m: { to: string }) {
+        await new Promise((r) => setTimeout(r, m.to.startsWith("slow") ? 30 : 1));
+        return { status: "sent" as const, providerId: m.to };
+      }
+    }
+    const g = new FakeGmail("a@b.co", "x");
+    const mails = ["slow1@x.in", "a@x.in", "slow2@x.in", "b@x.in", "c@x.in", "d@x.in"].map((to) => ({ to, subject: "s", text: "t" }));
+    const t0 = Date.now();
+    const res = await g.sendMany(mails);
+    expect(res.map((r) => r.providerId)).toEqual(mails.map((m) => m.to));
+    expect(Date.now() - t0).toBeLessThan(6 * 130); // faster than one-by-one with the old 250 ms gap
+  });
+});

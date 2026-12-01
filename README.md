@@ -12,7 +12,16 @@ MESA Term 2 mid-term build: *Getting the Headcount Right at Basil & Brass*.
 > - **Guardrails (v2.1):** more than 4 plus-ones is confirmed by the clarifying email before seats are held; a hard cap of 5 emails per guest (the most the rules allow); live uploads capped per hour (`UPLOAD_HOURLY_LIMIT`, default 20; check-only is never limited); a warning when the same event already has RSVPs open; the guest's name is no longer sent to the AI.
 > - **Host extras (v2.1):** waitlisted and still-unclear VIPs are flagged in the final email (below the required lines); allergies get their own section in the caterer pack; phone/WhatsApp RSVPs can be recorded by the host and go through the same rules.
 > - **UI (v2.1):** sidebar layout, KPI cards, RSVP status ring, dietary bars, inbox-style email log, check-then-start upload.
-> - Tests: 59 (was 52).
+> - Tests: 60 (was 52).
+
+**Live app:** https://basilbrass-headcount-v2.vercel.app · **Health check:** https://basilbrass-headcount-v2.vercel.app/api/health · **Code:** https://github.com/sumittripathi-alt/basilbrass-headcount-v2 (Vercel deploys every push to `main`)
+
+### For graders: test it in one minute
+
+1. Open the live app, drop in a guest list in the template format (or download the template from the page), tick **Check the file only** to preview, then **Start RSVPs**.
+2. Or by script: `curl -F file=@guests.xlsx https://basilbrass-headcount-v2.vercel.app/api/upload` (add `?dryRun=1` to check without sending). `200` = started, `422` = file rejected with `errors[]`, `400` = no file.
+3. Guests get the invite by email; replying in your own words ("yes, +1, she's Jain") is all they need to do. The host gets `[EV-01] Final headcount` when the window closes, and `[EV-01] ESCALATION [G00X]` for each VIP who never replied.
+4. Follow everything live on the event page linked in the response (`boardUrl`).
 
 ```
 Host ─ upload .xlsx ─► /api/upload ─► check the file ──✗──► host told what's wrong (no guest emailed)
@@ -92,6 +101,27 @@ Event: EV-01 - Annual Client Dinner
 | `GET /api/runs/<runId>` | Status, every guest's state and final status, headcount, dietary summary, final report text |
 | `GET /api/health` | Which services are connected |
 
+## Component map
+
+Stages run left to right; each actor has one row. Checks and filters (Processing) are kept apart from the step that creates output (AI).
+
+| Actor (role) | Trigger | Input | Context | Processing | AI | Output |
+|---|---|---|---|---|---|---|
+| **Host** (event owner) | Uploads the guest list | Excel: Guests + Event sheets | | | | **Human review gate:** reads the Final headcount and decides what to forward to the caterer |
+| **Upload checker** (`lib/roster.ts`) | | Reads the file | | Missing sheet / empty list / no email / no host / bad numbers → reject, host told, no guest emailed | | `422` with errors, or the run starts |
+| **Scheduler** (QStash + `/api/tick`) | Timers at reminder gap and window close | | Event settings: gap, window | Sends reminders (max 2) only to guests with no reply | | Calls close at window end |
+| **Guest** (invitee) | Replies by email in own words | Free-text reply | | | | |
+| **Inbound + filters** (Resend webhook, `lib/mail/webhook.ts`) | | Reply arrives | Reply-To token → exactly one guest | Signature check, auto-reply / bounce filter, opt-out keyword check (never left to the AI) | | |
+| **Gemini** (reply reader, `lib/ai/read-reply.ts`) | | | Event name; prompt with dietary labels and rules. No name or email sent | | Reads intent, plus-ones, dietary needs; answer checked against a strict schema. Keyword rules take over if it fails | Structured reading |
+| **RSVP engine** (`lib/engine.ts`) | | | Guest state, VIP flag, reply time | Unclear → 1 clarifying email; >4 plus-ones → confirm; seats: VIPs first, then strict reply order; email cap 5/guest | | Confirm / waitlist emails to guests; `[EV] Final headcount` and `[EV] ESCALATION [G00X]` to the host; caterer PDF + CSV |
+
+## Known limits
+
+- **Email volume:** sending uses a personal Gmail account, which Google limits to about 500 emails a day. That covers testing and a few events; for 15 events a month (up to ~360 emails per 120-guest event) the agency should switch to Resend with its own domain (`EMAIL_PROVIDER=resend`), already supported.
+- **Replies go through the Reply-To address.** A guest who types a new email to the sender address instead of replying is only caught if that Gmail inbox forwards to the Resend address (see Deploy, step 4).
+- **The AI can be wrong.** Low-confidence readings are flagged to the host in the final email, and the host can record a phone/WhatsApp RSVP on the event page; it goes through the same rules.
+- **No login.** Anyone with the link can upload, by design for testing; live uploads are capped per hour (`UPLOAD_HOURLY_LIMIT`).
+
 ## Stack
 
 | Layer | Tool | Why |
@@ -105,14 +135,14 @@ Event: EV-01 - Annual Client Dinner
 | Reading replies | Gemini Flash via OpenRouter (pinned to Google's servers) or `@google/genai`, answers checked with zod | Free-text RSVPs; keyword rules take over if the AI is missing or fails. Only the reply text is sent, no name or email |
 | Timers | Upstash QStash | Calls `/api/tick` at the exact reminder and close times. A daily Vercel cron and the event page are backups |
 | Excel / PDF | ExcelJS, pdf-lib | |
-| Tests | Vitest (59 tests) + `scripts/smoke.ts` | Unit tests and full runs with a fake clock, plus a black-box test against the live URL |
+| Tests | Vitest (60 tests) + `scripts/smoke.ts` | Unit tests and full runs with a fake clock, plus a black-box test against the live URL |
 
 ## Run it locally
 
 ```bash
 npm install
 npm run dev          # http://localhost:3000. Without keys: built-in database, emails simulated, keyword reader
-npm test             # 59 tests
+npm test             # 60 tests
 npm run samples      # writes example good and bad files to samples/
 npm run smoke -- http://localhost:3000 --start
 ```
