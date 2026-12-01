@@ -23,6 +23,14 @@ export function dietarySummary(guests: Guest[]): { counts: DietCount[]; noRequir
   return { counts, noRequirement: Math.max(0, people - tagged) };
 }
 
+/** Attending guests with an allergy, for the caterer pack. Allergies are safety-critical, so they are listed per guest. */
+export function allergyList(guests: Guest[]): { guestId: string; items: string[] }[] {
+  return guests
+    .filter((g) => g.finalStatus === "ATTENDING")
+    .map((g) => ({ guestId: g.guestId, items: g.dietary.filter((d) => /allerg/i.test(d.requirement)).map((d) => `${d.requirement}${d.count > 1 ? ` x${d.count}` : ""}`) }))
+    .filter((a) => a.items.length > 0);
+}
+
 export function headcount(guests: Guest[]): number {
   return guests.reduce((n, g) => n + (g.finalStatus === "ATTENDING" ? g.seats : 0), 0);
 }
@@ -34,13 +42,15 @@ export function buildFinalReport(run: Run, guestsIn: Guest[], extras: { escalate
   const total = headcount(guests);
   const diet = dietarySummary(guests);
 
+  const waitlistedVips = guests.filter((g) => g.vip && g.finalStatus === "WAITLISTED").map((g) => g.guestId);
   const count = (s: FinalStatus) => guests.filter((g) => g.finalStatus === s).length;
   const notes: string[] = [];
   for (const g of guests) {
+    const vip = g.vip ? " (VIP)" : "";
     if (g.state === "OPTED_OUT") notes.push(`${g.guestId} asked not to be contacted (counted as DECLINED).`);
     else if (g.state === "UNDELIVERABLE") notes.push(`${g.guestId}: email could not be delivered${g.undeliverableReason ? ` (${g.undeliverableReason})` : ""}.`);
-    else if (g.state === "UNCLEAR") notes.push(`${g.guestId} was still unclear when the window closed (counted as not attending).`);
-    else if (g.state === "NO" && g.clarifySentAt) notes.push(`${g.guestId} was still unclear after our clarifying email (counted as not attending).`);
+    else if (g.state === "UNCLEAR") notes.push(`${g.guestId}${vip} was still unclear when the window closed (counted as not attending).`);
+    else if (g.state === "NO" && g.clarifySentAt) notes.push(`${g.guestId}${vip} was still unclear after our clarifying email (counted as not attending).`);
     if (g.finalStatus === "ATTENDING" && g.readBy === "gemini" && (g.readConfidence ?? 100) < 70)
       notes.push(`${g.guestId}: reply read with lower confidence. Their words: "${(g.lastReplyText ?? "").slice(0, 120).replace(/\s+/g, " ")}"`);
   }
@@ -60,6 +70,7 @@ export function buildFinalReport(run: Run, guestsIn: Guest[], extras: { escalate
     `Event: ${run.eventId}${run.eventName ? ` - ${run.eventName}` : ""}`,
     `Venue capacity: ${run.venueCapacity} (${total} seats used, ${Math.max(0, (run.venueCapacity ?? 0) - total)} free)`,
     `Guests: ${count("ATTENDING")} attending, ${count("WAITLISTED")} waitlisted, ${count("DECLINED")} declined, ${count("NO_REPLY")} no reply`,
+    waitlistedVips.length ? `VIPs on the waitlist (venue full): ${waitlistedVips.join(", ")}` : "",
     extras.escalated.length ? `VIPs who didn't reply (sent to you separately as ESCALATION): ${extras.escalated.join(", ")}` : "",
     notes.length ? `Notes:\n${notes.map((n) => `- ${n}`).join("\n")}` : "",
     extras.pdfAttached ? "A caterer pack (PDF) is attached for you to forward." : "",

@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import type { Guest, Run } from "./db/schema";
-import { dietarySummary, headcount } from "./report";
+import { allergyList, dietarySummary, headcount } from "./report";
 import { istTime } from "./emails";
 
 /** The standard PDF fonts only cover basic Latin, so anything else is swapped out instead of crashing. */
@@ -48,6 +48,12 @@ export async function cateringPdf(run: Run, guestsIn: Guest[]): Promise<Buffer> 
   write("Dietary requirements", { f: bold, size: 13 });
   for (const d of diet.counts) write(`${d.requirement}: ${d.count}`, { x: 64 });
   write(`No dietary requirement: ${diet.noRequirement}`, { x: 64 });
+  const allergies = allergyList(guests);
+  if (allergies.length) {
+    y -= 8;
+    write("Allergies - please confirm with the host", { f: bold, size: 13, color: rgb(0.7, 0.1, 0.1) });
+    for (const a of allergies) write(`${a.guestId}: ${a.items.join(", ")}`, { x: 64 });
+  }
   y -= 8;
   write("Confirmed guests", { f: bold, size: 13 });
   write("ID        Seats   Dietary", { f: bold, size: 10, x: 64 });
