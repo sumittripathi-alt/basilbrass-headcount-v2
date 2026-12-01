@@ -11,6 +11,7 @@ import Donut, { type Slice } from "./donut";
 import EmailLog, { type MailRow } from "./email-log";
 import PageHeader from "../../components/page-header";
 import { Icon, type IconName } from "../../components/icons";
+import CountUp from "../../components/count-up";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Event | Basil & Brass Headcount" };
@@ -97,14 +98,15 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   // The RSVP window as a timeline: invites, up to two reminders (only those that fit before close), close.
   const nowMs = Date.now();
   const startMs = run.startedAt?.getTime() ?? 0;
-  const closeMs = run.closesAt?.getTime() ?? 0;
+  // A window closed early (guided demo) ends at closedAt: reminders after that never happened.
+  const closeMs = closed && run.closedAt ? Math.min(run.closedAt.getTime(), run.closesAt?.getTime() ?? Infinity) : (run.closesAt?.getTime() ?? 0);
   const gapMs = (run.reminderGapMinutes ?? 0) * 60_000;
   const steps: { label: string; at: Date; done: boolean }[] = [{ label: "Invites sent", at: new Date(startMs), done: true }];
   for (let n = 1; n <= 2; n++) {
     const at = startMs + n * gapMs;
     if (gapMs > 0 && at < closeMs) steps.push({ label: `Reminder ${n}`, at: new Date(at), done: closed || at <= nowMs });
   }
-  steps.push({ label: closed ? "Headcount sent" : "Window closes", at: closed && run.closedAt ? run.closedAt : new Date(closeMs), done: closed });
+  steps.push({ label: closed ? "Headcount sent" : "Window closes", at: closed && run.closedAt ? run.closedAt : new Date(run.closesAt?.getTime() ?? 0), done: closed });
 
   const slices: Slice[] = closed
     ? [
@@ -181,7 +183,10 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         sub={
           <span className="flex flex-wrap items-center gap-2">
             <span className="chip">{run.eventId}</span>
-            <span className={`pill ${open ? "bg-brass-soft text-brass" : "bg-basil text-white"}`}>{open ? "RSVPs open" : "Closed"}</span>
+            <span className={`pill ${open ? "bg-brass-soft text-brass" : "bg-basil text-white"}`}>
+              {open && <span className="live-dot" />}
+              {open ? "RSVPs open" : "Closed"}
+            </span>
             <span>Host {run.hostEmail} · reminders every {run.reminderGapMinutes} min (max 2)</span>
           </span>
         }
@@ -216,14 +221,16 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       )}
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {kpis.map(([label, value, sub, icon]) => (
-          <div key={label} className="card flex items-center gap-4 p-5">
+        {kpis.map(([label, value, sub, icon], i) => (
+          <div key={label} className="card rise lift flex items-center gap-4 p-5" style={{ animationDelay: `${i * 70}ms` }}>
             <span className="icon-dot">
               <Icon name={icon} />
             </span>
             <div className="min-w-0">
               <p className="text-sm text-muted">{label}</p>
-              <p className="text-2xl font-semibold text-basil">{value}</p>
+              <p className="text-2xl font-semibold text-basil">
+                <CountUp value={value} />
+              </p>
               <p className="truncate text-xs text-muted">{sub}</p>
             </div>
           </div>
@@ -231,7 +238,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       </section>
 
       <section className="grid gap-4 lg:grid-cols-[1fr_1.6fr]">
-        <div className="card p-5">
+        <div className="card rise p-5" style={{ animationDelay: "200ms" }}>
           <h2 className="text-lg font-semibold text-basil">{closed ? "Final status" : "Replies so far"}</h2>
           <Donut slices={slices} center={`${guests.length}`} sub="Guests" />
           <ul className="mt-2 space-y-2">
@@ -249,13 +256,13 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         </div>
 
         <div className="space-y-4">
-          <div className="card p-5">
+          <div className="card rise p-5" style={{ animationDelay: "260ms" }}>
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold text-basil">Seats</h2>
               <span className="chip">{capacity} capacity</span>
             </div>
             <div className="bar mt-4 h-3" title={`${Math.min(total, capacity)} of ${capacity} seats`}>
-              <span className={over ? "bg-red-400" : "bg-brass"} style={{ width: `${capacity ? Math.min(100, (total / capacity) * 100) : 0}%` }} />
+              <span className={`grow ${over ? "bg-red-400" : "bg-brass"}`} style={{ width: `${capacity ? Math.min(100, (total / capacity) * 100) : 0}%` }} />
             </div>
             <p className="mt-2 text-sm text-muted">
               {total} {closed ? "seated" : "requested"} · {Math.max(0, capacity - total)} free
@@ -264,7 +271,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             <ol className="mt-5 grid gap-3" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
               {steps.map((st) => (
                 <li key={st.label}>
-                  <div className={`h-1.5 rounded-full ${st.done ? "bg-brass" : "bg-cream-deep"}`} />
+                  <div className={`h-1.5 rounded-full ${st.done ? "grow bg-brass" : "bg-cream-deep"}`} />
                   <p className={`mt-2 text-xs font-semibold ${st.done ? "text-brass" : "text-muted"}`}>
                     {st.done ? "✓ " : ""}
                     {st.label}
@@ -275,7 +282,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             </ol>
           </div>
 
-          <div className="card p-5">
+          <div className="card rise p-5" style={{ animationDelay: "320ms" }}>
             <h2 className="text-lg font-semibold text-basil">Dietary needs</h2>
             {(() => {
               const items = diet
@@ -294,7 +301,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                     <li key={d.requirement} className="grid grid-cols-[8rem_1fr_2rem] items-center gap-3">
                       <span className={`truncate ${/allerg/i.test(d.requirement) ? "font-semibold text-red-600" : "text-basil"}`}>{d.requirement}</span>
                       <span className="bar h-6 rounded-lg">
-                        <span className={`rounded-lg ${/allerg/i.test(d.requirement) ? "bg-red-400" : i % 2 === 0 ? "bg-brass" : "bg-basil"}`} style={{ width: `${(d.count / max) * 100}%` }} />
+                        <span className={`grow rounded-lg ${/allerg/i.test(d.requirement) ? "bg-red-400" : i % 2 === 0 ? "bg-brass" : "bg-basil"}`} style={{ width: `${(d.count / max) * 100}%` }} />
                       </span>
                       <b className="text-right text-basil">{d.count}</b>
                     </li>

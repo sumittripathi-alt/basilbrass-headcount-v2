@@ -167,7 +167,7 @@ export type UploadResult = {
   preview?: { subject: string; text: string };
 };
 
-export async function startRun(input: { bytes: Uint8Array | Buffer; fileName?: string | null; dryRun?: boolean }): Promise<UploadResult> {
+export async function startRun(input: { bytes: Uint8Array | Buffer; fileName?: string | null; dryRun?: boolean; demo?: boolean }): Promise<UploadResult> {
   const { now, mailer, scheduler, checkDeliverable } = deps();
   const roster: RosterResult = await readRoster(input.bytes);
   const ev = roster.event;
@@ -240,6 +240,8 @@ export async function startRun(input: { bytes: Uint8Array | Buffer; fileName?: s
   await Promise.all(
     Array.from({ length: 8 }, async () => {
       for (let g = queue.shift(); g; g = queue.shift()) {
+        // Guided demo: sample guests use test addresses on purpose. Keep them in play (emails to them are recorded, never sent).
+        if (input.demo && isReservedDomain(g.email)) continue;
         const d = await checkDeliverable(g.email);
         if (!d.ok) deliver.set(g.guestId, d.reason);
       }

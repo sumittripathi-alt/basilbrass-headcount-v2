@@ -11,8 +11,8 @@ MESA Term 2 mid-term build: *Getting the Headcount Right at Basil & Brass*.
 > - **Host extras**: CSV export of the final headcount (`/api/runs/<id>/csv`), recent-events list on the home page, downloadable 6-minute demo file.
 > - **Guardrails (v2.1):** more than 4 plus-ones is confirmed by the clarifying email before seats are held; a hard cap of 5 emails per guest (the most the rules allow); live uploads capped per hour (`UPLOAD_HOURLY_LIMIT`, default 20; check-only is never limited); a warning when the same event already has RSVPs open; the guest's name is no longer sent to the AI.
 > - **Host extras (v2.1):** waitlisted and still-unclear VIPs are flagged in the final email (below the required lines); allergies get their own section in the caterer pack; phone/WhatsApp RSVPs can be recorded by the host and go through the same rules.
-> - **UI (v2.1):** sidebar layout, KPI cards, RSVP status ring, dietary bars, inbox-style email log, check-then-start upload.
-> - Tests: 60 (was 52).
+> - **UI (v2.1):** sidebar layout, KPI cards, RSVP status ring, dietary bars, inbox-style email log, check-then-start upload, guided demo, subtle motion (off when the OS asks for reduced motion).
+> - Tests: 61 (was 52).
 
 **Live app:** https://basilbrass-headcount-v2.vercel.app · **Health check:** https://basilbrass-headcount-v2.vercel.app/api/health · **Code:** https://github.com/sumittripathi-alt/basilbrass-headcount-v2 (Vercel deploys every push to `main`)
 
@@ -22,6 +22,7 @@ MESA Term 2 mid-term build: *Getting the Headcount Right at Basil & Brass*.
 2. Or by script: `curl -F file=@guests.xlsx https://basilbrass-headcount-v2.vercel.app/api/upload` (add `?dryRun=1` to check without sending). `200` = started, `422` = file rejected with `errors[]`, `400` = no file.
 3. Guests get the invite by email; replying in your own words ("yes, +1, she's Jain") is all they need to do. The host gets `[EV-01] Final headcount` when the window closes, and `[EV-01] ESCALATION [G00X]` for each VIP who never replied.
 4. Follow everything live on the event page linked in the response (`boardUrl`).
+5. No time? **Guided demo** (`/demo`, in the sidebar): one click starts a sample 8-guest dinner, you send pre-written replies (Hinglish, "maybe", "40 friends", opt-out, allergy, a silent VIP) and close the window to see the Final headcount. Sample guests use reserved test addresses, so nothing is emailed to them.
 
 ```
 Host ─ upload .xlsx ─► /api/upload ─► check the file ──✗──► host told what's wrong (no guest emailed)
@@ -80,6 +81,8 @@ Event: EV-01 - Annual Client Dinner
 
 ## Beyond the brief
 
+- **Guided demo** (`/demo`): a scripted sample event that walks through every rule in about two minutes, closable early. Only events started from the demo can be closed early (`POST /api/demo/close`).
+
 - **Live event page** (`/events/<id>`): every guest's status, how each reply was read (and by what: Gemini or keyword rules, with confidence), every email in and out, and a countdown.
 - **Check-only upload** (`?dryRun=1` or the checkbox): validates the file and previews the invitation without sending anything.
 - **Caterer pack PDF** attached to the final email: headcount, dietary table and confirmed guests.
@@ -135,14 +138,14 @@ Stages run left to right; each actor has one row. Checks and filters (Processing
 | Reading replies | Gemini Flash via OpenRouter (pinned to Google's servers) or `@google/genai`, answers checked with zod | Free-text RSVPs; keyword rules take over if the AI is missing or fails. Only the reply text is sent, no name or email |
 | Timers | Upstash QStash | Calls `/api/tick` at the exact reminder and close times. A daily Vercel cron and the event page are backups |
 | Excel / PDF | ExcelJS, pdf-lib | |
-| Tests | Vitest (60 tests) + `scripts/smoke.ts` | Unit tests and full runs with a fake clock, plus a black-box test against the live URL |
+| Tests | Vitest (61 tests) + `scripts/smoke.ts` | Unit tests and full runs with a fake clock, plus a black-box test against the live URL |
 
 ## Run it locally
 
 ```bash
 npm install
 npm run dev          # http://localhost:3000. Without keys: built-in database, emails simulated, keyword reader
-npm test             # 60 tests
+npm test             # 61 tests
 npm run samples      # writes example good and bad files to samples/
 npm run smoke -- http://localhost:3000 --start
 ```

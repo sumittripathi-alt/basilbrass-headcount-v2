@@ -36,14 +36,17 @@ export default async function EventsPage() {
         </div>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {runs.map((r) => {
+          {runs.map((r, i) => {
             const [label, style] = STATUS[r.status] ?? [r.status, "bg-cream-deep text-muted"];
             return (
-              <li key={r.id}>
-                <a href={`/events/${r.id}`} className="card block p-5 transition hover:border-brass">
+              <li key={r.id} className="rise" style={{ animationDelay: `${Math.min(i, 10) * 50}ms` }}>
+                <a href={`/events/${r.id}`} className="card lift block p-5 hover:border-brass">
                   <div className="flex items-center justify-between gap-2">
                     <span className="chip">{r.eventId ?? "No ID"}</span>
-                    <span className={`pill ${style}`}>{label}</span>
+                    <span className={`pill ${style}`}>
+                      {r.status === "OPEN" && <span className="live-dot" />}
+                      {label}
+                    </span>
                   </div>
                   <p className="mt-3 truncate text-lg font-semibold text-basil">{r.eventName || r.eventId || "Rejected upload"}</p>
                   <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">

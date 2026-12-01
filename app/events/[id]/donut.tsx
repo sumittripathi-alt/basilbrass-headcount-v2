@@ -26,6 +26,7 @@ export default function Donut({ slices, center, sub }: { slices: Slice[]; center
                 strokeDasharray={`${Math.max(0, len - 2)} ${c}`}
                 strokeDashoffset={-offset}
                 transform="rotate(-90 100 100)"
+                className="draw"
               />
             );
             offset += len;

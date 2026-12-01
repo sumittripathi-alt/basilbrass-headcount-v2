@@ -7,10 +7,11 @@ import { Icon, type IconName } from "./icons";
 const NAV: [string, string, IconName][] = [
   ["/", "New event", "upload"],
   ["/events", "Events", "calendar"],
+  ["/demo", "Guided demo", "play"],
   ["/api/health", "System status", "pulse"],
 ];
 
-/** Three real destinations only: no placeholder links. Collapses to icons on small screens. */
+/** Real destinations only: no placeholder links. Collapses to icons on small screens. */
 export default function Sidebar() {
   const path = usePathname();
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
