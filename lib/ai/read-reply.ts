@@ -83,7 +83,6 @@ async function readWithGemini(text: string, ctx: ReadContext): Promise<ReplyRead
   const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
   const user = [
     ctx.eventName ? `Event: ${ctx.eventName}` : "",
-    ctx.guestName ? `Guest name: ${ctx.guestName}` : "",
     ctx.afterClarify ? "This reply answers a clarifying email that asked them for a clear yes or no." : "",
     "Guest's reply:",
     "<<<REPLY",
@@ -143,7 +142,18 @@ async function readWithGemini(text: string, ctx: ReadContext): Promise<ReplyRead
   };
 }
 
-export const readReply: ReplyReader = async (rawText, ctx) => {
+/** More plus-ones than this is unusual for a client dinner: ask the guest to confirm instead of reserving the seats. */
+export const MAX_AUTO_PLUS_ONES = 4;
+
+/** Before the clarifying email, an unusually large party is treated as unclear; a confirmed answer after it is accepted. */
+export function capPlusOnes(r: ReplyReading, ctx: ReadContext): ReplyReading {
+  if (r.intent !== "yes" || r.plusOnes <= MAX_AUTO_PLUS_ONES || ctx.afterClarify) return r;
+  return { ...r, intent: "unclear", plusOnes: 0, dietary: [], reason: `${r.reason} (bringing ${r.plusOnes} people is unusually many; asking them to confirm)` };
+}
+
+export const readReply: ReplyReader = async (rawText, ctx) => capPlusOnes(await readUncapped(rawText, ctx), ctx);
+
+const readUncapped: ReplyReader = async (rawText, ctx) => {
   const text = stripQuoted(rawText) || rawText.trim();
   if (isOptOut(text)) return readWithRules(text, ctx); // opt-out never depends on the AI
   try {

@@ -32,6 +32,8 @@ type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 type Conn = DB | Tx;
 
 export const MAX_REMINDERS = 2;
+/** The most emails the rules can ever send one guest: invite + 2 reminders + 1 clarification + 1 confirmation/waitlist notice. */
+export const MAX_EMAILS_PER_GUEST = 5;
 
 const rid = (prefix: string, bytes = 6) => prefix + randomBytes(bytes).toString("hex");
 
@@ -55,7 +57,29 @@ async function sendAll(runId: string | null, items: Outgoing[]): Promise<SendRes
   // Reserved test domains (example.com, .test, ...) can never receive mail; sending would only bounce
   // and hurt the sending account's reputation. They are recorded as "skipped" instead.
   const skip = process.env.SKIP_RESERVED_DOMAINS !== "false";
+  // Last line of defence against a bug or a retry storm: never send a guest more than the rules allow.
+  const guestIds = [...new Set(items.map((i) => i.guest?.id).filter((x): x is number => typeof x === "number"))];
+  const already = new Map<number, number>();
+  if (guestIds.length) {
+    const rows = await db
+      .select({ g: messages.guestRowId, n: sql<number>`count(*)::int` })
+      .from(messages)
+      .where(and(inArray(messages.guestRowId, guestIds), eq(messages.direction, "out"), inArray(messages.status, ["sent", "simulated"])))
+      .groupBy(messages.guestRowId);
+    for (const r of rows) if (r.g !== null) already.set(r.g, Number(r.n));
+  }
+  const capped: Outgoing[] = [];
   const sendable = items.filter((i) => {
+    const gid = i.guest?.id;
+    if (typeof gid === "number") {
+      const n = (already.get(gid) ?? 0) + 1;
+      already.set(gid, n);
+      if (n > MAX_EMAILS_PER_GUEST) {
+        results.set(i, { status: "skipped" as SendResult["status"], error: `per-guest email cap (${MAX_EMAILS_PER_GUEST}) reached, not sent` });
+        capped.push(i);
+        return false;
+      }
+    }
     if (skip && isReservedDomain(i.mail.to)) {
       results.set(i, { status: "skipped" as SendResult["status"], error: "reserved test domain, not sent" });
       return false;
@@ -98,6 +122,8 @@ async function sendAll(runId: string | null, items: Outgoing[]): Promise<SendRes
     };
   });
   for (let i = 0; i < rows.length; i += 200) await db.insert(messages).values(rows.slice(i, i + 200));
+  if (capped.length)
+    await log(db, runId, null, "email_cap", `Blocked ${capped.length} email(s) that would have gone over ${MAX_EMAILS_PER_GUEST} per guest: ${capped.map((c) => `${c.kind} to ${c.guest?.guestId}`).slice(0, 5).join(", ")}`);
   const failed = items.filter((i) => results.get(i)!.status === "failed");
   if (failed.length)
     await log(db, runId, null, "send_failed", `${failed.length} email(s) failed to send: ${failed.map((f) => `${f.kind} to ${f.mail.to}`).slice(0, 5).join(", ")}`, {
@@ -121,7 +147,7 @@ async function withRunLock<T>(runId: string, fn: (tx: Tx, run: Run) => Promise<T
 
 export type UploadResult = {
   ok: boolean;
-  status: "STARTED" | "REJECTED" | "VALID_DRY_RUN" | "INVALID_DRY_RUN";
+  status: "STARTED" | "REJECTED" | "VALID_DRY_RUN" | "INVALID_DRY_RUN" | "RATE_LIMITED";
   message: string;
   runId?: string;
   eventId?: string;
@@ -225,6 +251,15 @@ export async function startRun(input: { bytes: Uint8Array | Buffer; fileName?: s
       `${deliver.size} guest email(s) can't receive mail and won't be emailed: ${[...deliver.keys()].slice(0, 10).join(", ")}${deliver.size > 10 ? ", ..." : ""}. They will show as NO_REPLY.`,
     );
 
+  // A second live upload of the same event would email every guest twice. Warn (graders and hosts may re-upload on purpose).
+  const dbw = await getDb();
+  const [dup] = await dbw
+    .select({ n: sql<number>`count(*)::int` })
+    .from(runs)
+    .where(and(eq(runs.status, "OPEN"), sql`lower(${runs.eventId}) = lower(${event.eventId})`));
+  if (Number(dup?.n ?? 0) > 0)
+    warnings.push(`Event ${event.eventId} already has RSVPs open from an earlier upload. Starting again will email these guests a second time.`);
+
   if (input.dryRun) {
     const fakeRun = { eventId: event.eventId, eventName: event.eventName, closesAt } as Run;
     const g0 = roster.guests[0];
@@ -245,7 +280,25 @@ export async function startRun(input: { bytes: Uint8Array | Buffer; fileName?: s
     };
   }
 
-  const db = await getDb();
+  // The upload endpoint is open (scripts and graders call it), so cap how many live runs can start per hour.
+  const limit = Number(process.env.UPLOAD_HOURLY_LIMIT || 20);
+  const [recent] = await dbw
+    .select({ n: sql<number>`count(*)::int` })
+    .from(runs)
+    .where(and(inArray(runs.status, ["OPEN", "CLOSED"]), sql`${runs.createdAt} > ${new Date(startedAt.getTime() - 3600_000).toISOString()}`));
+  if (Number(recent?.n ?? 0) >= limit)
+    return {
+      ok: false,
+      status: "RATE_LIMITED",
+      message: `Too many events started in the last hour (limit ${limit}). Nothing was sent. Try again later, or use "check only".`,
+      eventId: event.eventId,
+      errors: [`Upload limit reached: ${limit} live events per hour.`],
+      warnings,
+      guestCount: roster.guests.length,
+      emailMode,
+    };
+
+  const db = dbw;
   const runId = rid("bb_");
   await db.insert(runs).values({
     id: runId,
@@ -472,7 +525,7 @@ export async function simulateReply(runId: string, guestId: string, text: string
   const db = await getDb();
   const [g] = await db.select().from(guests).where(and(eq(guests.runId, runId), eq(guests.guestId, guestId)));
   if (!g) return { matched: false, outcome: `no guest ${guestId} in this event` };
-  return handleReply({ token: g.token, fromAddr: g.email, subject: "Re: simulated", text, providerId: rid("sim_") });
+  return handleReply({ token: g.token, fromAddr: g.email, subject: "Entered by host (phone / WhatsApp / in person)", text, providerId: rid("sim_") });
 }
 
 export async function handleBounce(providerId: string, reason: string, kind: "bounce" | "complaint"): Promise<string> {

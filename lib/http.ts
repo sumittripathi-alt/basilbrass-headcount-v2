@@ -60,7 +60,7 @@ export async function handleUpload(req: Request): Promise<Response> {
     }
 
     const result: UploadResult = await startRun({ bytes, fileName, dryRun });
-    return json(result, result.ok ? 200 : 422);
+    return json(result, result.ok ? 200 : result.status === "RATE_LIMITED" ? 429 : 422);
   } catch (err) {
     console.error("upload failed", err);
     return json(
