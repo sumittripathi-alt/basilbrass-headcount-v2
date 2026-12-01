@@ -730,20 +730,43 @@ async function sendCloseEmails(runId: string, opts: { finalOnly?: boolean } = {}
   if (notices.length) await log(db, runId, null, "notices", `${notices.length - w} confirmation(s) and ${w} waitlist notice(s) sent to guests.`);
 }
 
-/** If the final email failed (e.g. Resend was down), try again on later ticks, up to 3 attempts. */
+/**
+ * If the final email failed (e.g. the provider was down), try again on later ticks, up to 3 attempts.
+ * Only one process may retry at a time, and a run that closed moments ago with no final email recorded yet
+ * is left alone: its closer is most likely still sending it (this caused a duplicate final email once).
+ */
 async function retryFailedFinals(runId?: string): Promise<string[]> {
   const db = await getDb();
-  const since = new Date(deps().now().getTime() - 24 * 3600_000);
+  const now = deps().now();
+  const since = new Date(now.getTime() - 24 * 3600_000);
   const closed = await db
     .select({ id: runs.id })
     .from(runs)
     .where(and(eq(runs.status, "CLOSED"), sql`${runs.closedAt} > ${since.toISOString()}`, runId ? eq(runs.id, runId) : sql`true`));
   const retried: string[] = [];
   for (const { id } of closed) {
-    const finals = await db.select({ status: messages.status }).from(messages).where(and(eq(messages.runId, id), eq(messages.kind, "final")));
-    if (finals.some((f) => f.status !== "failed") || finals.length >= 3) continue;
-    await sendCloseEmails(id, { finalOnly: true });
-    retried.push(id);
+    const claimed = await withRunLock(id, async (tx, run) => {
+      const finals = await tx.select({ status: messages.status }).from(messages).where(and(eq(messages.runId, id), eq(messages.kind, "final")));
+      if (finals.some((f) => f.status !== "failed") || finals.length >= 3) return false;
+      if (finals.length === 0 && (!run.closedAt || now.getTime() - run.closedAt.getTime() < 3 * 60_000)) return false;
+      const marks = await tx
+        .select({ kind: activity.kind, at: activity.at })
+        .from(activity)
+        .where(and(eq(activity.runId, id), inArray(activity.kind, ["final_retry", "final_retry_done"])))
+        .orderBy(desc(activity.id))
+        .limit(1);
+      const inFlight = marks[0]?.kind === "final_retry" && now.getTime() - marks[0].at.getTime() < 2 * 60_000;
+      if (inFlight) return false;
+      await log(tx, id, null, "final_retry", "Retrying the final headcount email.");
+      return true;
+    });
+    if (!claimed) continue;
+    try {
+      await sendCloseEmails(id, { finalOnly: true });
+      retried.push(id);
+    } finally {
+      await log(db, id, null, "final_retry_done", "Final headcount retry finished.");
+    }
   }
   return retried;
 }

@@ -89,3 +89,14 @@ describe("guardrails", () => {
     expect(again.warnings.join(" ")).toMatch(/already has RSVPs open/);
   });
 });
+
+describe("final email is sent exactly once", () => {
+  it("a check that runs while the window is being closed does not send a second final email", async () => {
+    const res = await startRun({ bytes: await file([G("G001")], { rsvp_window_minutes: 10, reminder_gap_minutes: 5 }) });
+    advance(11);
+    // Two checks at the same moment (e.g. the QStash timer and an open event page).
+    await Promise.all([tick({ runId: res.runId! }), tick({ runId: res.runId! })]);
+    await tick();
+    expect(mailer.bySubject(/Final headcount/).length).toBe(1);
+  });
+});
